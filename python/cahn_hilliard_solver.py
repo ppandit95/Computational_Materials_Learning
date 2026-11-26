@@ -3,6 +3,7 @@ import numpy as np
 from python.cahn_hilliard_energy import (
     chemical_bulk_derivative,
     total_mass,
+    bulk_energy_density,
 )
 
 
@@ -69,3 +70,17 @@ def ch_step(x, dz, dt, A, x_alpha, x_beta, kappa, M):
     x_new = x - (dt / dz) * np.diff(flux)
 
     return x_new
+
+
+def total_free_energy(x, dz, A, x_alpha, x_beta, kappa):
+    """Calculate the discrete Cahn-Hilliard free energy."""
+    if not np.isfinite(dz) or dz <= 0.0:
+        raise ValueError("The grid spacing must be positive and finite")
+    if not np.all(np.isfinite(x)) or x.size == 0:
+        raise ValueError("Input composition is either non finite or empty")
+    if kappa < 0.0 or not np.isfinite(kappa):
+        raise ValueError("Gradient coefficient must be nonnegative and finite")
+
+    return dz * np.sum(bulk_energy_density(x, A, x_alpha, x_beta)) + (
+        kappa / (2.0 * dz)
+    ) * np.sum(np.diff(x) ** 2)

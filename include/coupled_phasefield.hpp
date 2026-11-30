@@ -33,4 +33,6 @@ namespace coupled
     double dfdc(double c, double eta, const Parameters &p);
     double dfdeta(double c, double eta, const Parameters &p);
     void step(std::vector<double> &c, std::vector<double> &eta, const Parameters &p, Workspace &work);
+    double bulk_energy_density(double c, double eta, const Parameters &p);
+    double total_energy(const std::vector<double> &c, const std::vector<double> &eta, const Parameters &p);
 }

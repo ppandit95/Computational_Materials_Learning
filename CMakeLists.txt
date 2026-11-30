@@ -679,3 +679,105 @@ add_test(
     NAME AC_1d_test
     COMMAND AC_1d_test
 )
+##################################################
+# Cahn-Hilliard 1D : Numerical Library
+##################################################
+
+add_library(
+    CH_1d
+    STATIC
+    src/cahn_hilliard.cpp
+)
+
+target_include_directories(
+    CH_1d
+    PUBLIC
+    ${PROJECT_SOURCE_DIR}/include
+)
+
+target_compile_options(
+    CH_1d
+    PRIVATE
+    -Wall
+    -Wextra
+    -Wpedantic
+    -Wconversion
+    -fsanitize=address,undefined
+    -fno-omit-frame-pointer
+)
+
+target_link_options(
+    CH_1d
+    INTERFACE
+    -fsanitize=address,undefined
+)
+
+##################################################
+# Cahn-Hilliard 1D : doctest
+##################################################
+
+add_executable(
+    CH_1d_test
+    tests/test_cahn_hilliard.cpp
+)
+
+target_link_libraries(
+    CH_1d_test
+    PRIVATE
+    CH_1d
+    scientific_workspace
+    doctest::doctest
+)
+
+target_compile_options(
+    CH_1d_test
+    PRIVATE
+    -Wall
+    -Wextra
+    -Wpedantic
+    -Wconversion
+    -fsanitize=address,undefined
+    -fno-omit-frame-pointer
+)
+
+target_link_options(
+    CH_1d_test
+    PRIVATE
+    -fsanitize=address,undefined
+)
+
+add_test(
+    NAME CH_1d_test
+    COMMAND CH_1d_test
+)
+##################################################
+# Coupled Cahn Hilliard Allen Cahn Library
+##################################################
+
+add_library(coupled_phasefield
+    src/coupled_phasefield.cpp
+)
+
+target_include_directories(coupled_phasefield PUBLIC
+    ${CMAKE_CURRENT_SOURCE_DIR}/include
+)
+
+target_compile_features(coupled_phasefield PUBLIC cxx_std_17)
+
+##################################################
+# Coupled Cahn Hilliard Allen Cahn  : doctest
+##################################################
+add_executable(test_coupled_phasefield
+    tests/test_coupled_phasefield.cpp
+)
+
+target_link_libraries(test_coupled_phasefield PRIVATE
+    coupled_phasefield
+    doctest::doctest
+)
+
+# Register with CTest
+add_test(
+    NAME coupled_phasefield_test
+    COMMAND test_coupled_phasefield
+)

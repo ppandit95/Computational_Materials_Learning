@@ -781,3 +781,16 @@ add_test(
     NAME coupled_phasefield_test
     COMMAND test_coupled_phasefield
 )
+############################################################
+# Coupled Cahn Hilliard Allen Cahn  : Python C++ Equivalence
+############################################################
+
+add_executable(coupled_equivalence
+    examples/coupled_equivalence.cpp
+)
+
+target_link_libraries(coupled_equivalence PRIVATE coupled_phasefield)
+
+target_compile_options(coupled_equivalence PRIVATE -Wall -Wextra -Wpedantic -Wconversion -fsanitize=address,undefined -fno-omit-frame-pointer)
+
+target_link_options(coupled_equivalence PRIVATE -fsanitize=address,undefined)

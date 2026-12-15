@@ -95,3 +95,73 @@ def isotropic_green_operator(lam, G, n):
 
     longitudinal = np.outer(n, n)
     return (np.eye(3) - longitudinal) / G + longitudinal / (lam + 2 * G)
+
+
+def transformation_stress(C, eigenstrain):
+    """
+    Calculate transformation stress
+
+    Parameters
+    ----------
+    C : ndarray,shape(3,3,3,3)
+        Elastic Stiffness tensor (Pa)
+    eigenstrain : ndarrray,shape (3,3)
+        Symmetric transformation strain
+
+    Returns
+    -------
+    ndarray,shape (3,3)
+        Transformation stress (Pa)
+    """
+    return np.einsum("ijkl,kl->ij", C, eigenstrain)
+
+
+def elastic_kernel(C, eigenstrain, n):
+    """
+    Calculate the Khachaturyan Elastic Kernel.
+
+    Parameters
+    ----------
+    C : ndarray, shape (3, 3, 3, 3)
+        Homogeneous elastic stiffness tensor (Pa).
+    eigenstrain : ndarray, shape (3, 3)
+        Symmetric transformation strain.
+    n : ndarray, shape (3,)
+        Non-zero wave vector direction.
+
+    Returns
+    -------
+    float
+        Elastic interaction coefficient B(n) (J/m^3).
+    """
+    C = np.asarray(C, dtype=float)
+    eigenstrain = np.asarray(eigenstrain, dtype=float)
+    n = np.asarray(n, dtype=float)
+
+    if (
+        not np.isfinite(C).all()
+        or not np.isfinite(eigenstrain).all()
+        or not np.isfinite(n).all()
+    ):
+        raise ValueError("Inputs are non-finite")
+    if C.shape != (3, 3, 3, 3):
+        raise ValueError("Input stiffness tensor C must have shape (3, 3, 3, 3)")
+    if eigenstrain.shape != (3, 3):
+        raise ValueError("Input eigenstrain must have shape (3, 3)")
+    if n.shape != (3,):
+        raise ValueError("Input wavevector n must have shape (3,)")
+    if not np.allclose(eigenstrain, eigenstrain.T, rtol=1e-12, atol=1e-14):
+        raise ValueError("Eigenstrain matrix is not symmetric")
+
+    norm_n = np.linalg.norm(n)
+    if norm_n == 0.0:
+        raise ValueError("Wavevector is zero")
+    n = n / norm_n
+
+    sigma_T = transformation_stress(C, eigenstrain)
+    B0 = np.einsum("ij,ij->", sigma_T, eigenstrain)
+    q = sigma_T @ n
+    Gamma = acoustic_tensor(C, n)
+    v = np.linalg.solve(Gamma, q)
+
+    return float(B0 - q @ v)

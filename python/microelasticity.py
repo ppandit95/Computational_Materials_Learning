@@ -165,3 +165,43 @@ def elastic_kernel(C, eigenstrain, n):
     v = np.linalg.solve(Gamma, q)
 
     return float(B0 - q @ v)
+
+
+def transformation_stress(C, eigenstrain):
+    """
+    Calculate the transformation stress tensor.
+
+    Parameters
+    ----------
+    C : ndarray, shape (3, 3, 3, 3)
+        Elastic stiffness tensor (Pa).
+    eigenstrain : ndarray, shape (3, 3)
+        Stress-free transformation strain (dimensionless).
+
+    Returns
+    -------
+    sigma_T : ndarray, shape (3, 3)
+        Transformation stress tensor (Pa).
+    """
+
+    C = np.asarray(C, dtype=np.float64)
+    eigenstrain = np.asarray(eigenstrain, dtype=np.float64)
+
+    if C.shape != (3, 3, 3, 3):
+        raise ValueError("C must have shape (3, 3, 3, 3)")
+
+    if eigenstrain.shape != (3, 3):
+        raise ValueError("eigenstrain must have shape (3, 3)")
+
+    if not np.all(np.isfinite(C)):
+        raise ValueError("C must contain finite values")
+
+    if not np.all(np.isfinite(eigenstrain)):
+        raise ValueError("eigenstrain must contain finite values")
+
+    if not np.allclose(eigenstrain, eigenstrain.T, rtol=1e-12, atol=1e-14):
+        raise ValueError("eigenstrain must be symmetric")
+
+    sigma_T = np.einsum("ijkl,kl->ij", C, eigenstrain)
+
+    return sigma_T

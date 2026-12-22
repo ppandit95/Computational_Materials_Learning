@@ -7,7 +7,16 @@ from python.heterogeneous_elasticity import (
     interpolate_stiffness,
     polarization_stress,
     reference_strain_mode,
+    macroscopic_strain,
+    periodic_strain_from_polarization,
+    solve_heterogeneous_elasticity,
 )
+
+from python.microelasticity import (
+    cubic_stiffness,
+)
+
+from python.spectral_elasticity import reconstruct_elastic_fields
 
 
 def make_cubic_stiffness(C11, C12, C44):
@@ -243,3 +252,46 @@ def test_reference_strain_zero_wavevector(isotropic_reference_C):
 
     with pytest.raises(ValueError):
         reference_strain_mode(isotropic_reference_C, tau_hat, k_zero)
+
+
+def test_macroscopic_strain():
+    C = cubic_stiffness(250e9, 150e9, 100e9)
+
+    tau_mean = -550e6 * np.eye(3)
+
+    strain = macroscopic_strain(C, tau_mean)
+
+    np.testing.assert_allclose(strain, 0.001 * np.eye(3), rtol=1e-12, atol=1e-14)
+
+
+def test_heterogeneous_homogeneous_limit():
+
+    Nx, Ny = 17, 19
+    Lx = Ly = 1e-6
+
+    C = cubic_stiffness(250e9, 150e9, 100e9)
+
+    x = np.arange(Nx) / Nx
+    y = np.arange(Ny) / Ny
+
+    X, Y = np.meshgrid(x, y, indexing="ij")
+
+    theta = 0.5 + 0.1 * np.cos(2 * np.pi * X)
+
+    epsT = 0.01 * np.eye(3)
+
+    eigenstrain = theta[..., None, None] * epsT
+
+    C_field = interpolate_stiffness(theta, C, C)
+
+    strain, stress, history = solve_heterogeneous_elasticity(
+        C_field, C, eigenstrain, Lx, Ly
+    )
+
+    _, strain_ref, stress_ref = reconstruct_elastic_fields(theta, C, epsT, Lx, Ly)
+
+    np.testing.assert_allclose(strain, strain_ref, rtol=1e-10, atol=1e-14)
+
+    np.testing.assert_allclose(stress, stress_ref, rtol=1e-10, atol=1e-4)
+
+    assert len(history) <= 2

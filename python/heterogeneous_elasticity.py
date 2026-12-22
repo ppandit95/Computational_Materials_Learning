@@ -1,5 +1,7 @@
 import numpy as np
 
+from python.microelasticity import acoustic_tensor
+
 
 def interpolate_stiffness(theta, C_matrix, C_precipitate):
     """
@@ -109,3 +111,67 @@ def polarization_stress(C_field, C_ref, strain, eigenstrain):
     )
 
     return stiffness_contrast_stress - transformation_stress
+
+
+def reference_strain_mode(C_ref, tau_hat, k):
+    """
+    Compute a nonzero Fourier strain mode
+
+    Parmeters
+    ---------
+    C_ref : ndarray , shape (3,3,3,3)
+        homogeneous reference stiffness
+    tau_hat : ndarray , shape (3,3)
+        Complex Fourier Polarization stress (Pa)
+    k : ndarray , shape (3,)
+        Wavevector (1/m)
+
+    Returns
+    -------
+    ndarray , shape (3,3)
+        Complex Fourier strain mode (dimensionless)
+
+    Notes
+    -----
+    The zero wavevector is excluded because
+    the macroscopic strain must be determined separately.
+    """
+    C_ref = np.asarray(C_ref, dtype=np.float64)
+    tau_hat = np.asarray(tau_hat, dtype=np.complex128)
+    k = np.asarray(k, dtype=np.float64)
+
+    if C_ref.shape != (3, 3, 3, 3):
+        raise ValueError(f"Expected C_ref shape (3,3,3,3),got {C_ref.shape}")
+    if tau_hat.shape != (3, 3):
+        raise ValueError(f"Expected tau_hat shape (3,3),got {tau_hat.shape}.")
+    if k.shape != (3,):
+        raise ValueError(f"Expected k shape (3,) , got {k.shape}.")
+
+    if not (
+        np.all(np.isfinite(C_ref))
+        and np.all(np.isfinite(tau_hat))
+        and np.all(np.isfinite(k))
+    ):
+        raise ValueError(
+            "Inputs C_ref,tau_hat, and k must contain only finite values ."
+        )
+
+    k_norm = np.linalg.norm(k)
+
+    if k_norm == 0.0:
+        raise ValueError("Zero Wavevector is not supported")
+
+    n = k / k_norm
+
+    Gamma = acoustic_tensor(C_ref, n)
+
+    q = tau_hat @ n
+
+    v = np.linalg.solve(Gamma, q)
+
+    u_hat = 1j * v / k_norm
+
+    grad_u_hat = 1j * np.outer(u_hat, k)
+    strain_hat = 0.5 * (grad_u_hat + grad_u_hat.T)
+
+    return strain_hat

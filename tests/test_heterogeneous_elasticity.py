@@ -6,6 +6,7 @@ from python.heterogeneous_elasticity import (
     heterogeneous_stress,
     interpolate_stiffness,
     polarization_stress,
+    reference_strain_mode,
 )
 
 
@@ -133,3 +134,112 @@ def test_stress_free_eigenstrain(grid_shape, elastic_tensors):
         rtol=1e-12,
         atol=1e-6,
     )
+
+
+@pytest.fixture
+def isotropic_reference_C():
+    """
+    Isotropic reference stiffness Tensor (Pa)
+    """
+    E = 200e9
+    nu = 0.3
+    C11 = E * (1.0 - nu) / ((1.0 + nu) * (1.0 - 2.0 * nu))
+    C12 = E * nu / ((1.0 + nu) * (1.0 - 2.0 * nu))
+    C44 = E / (2.0 * (1.0 + nu))
+    return make_cubic_stiffness(C11, C12, C44)
+
+
+def test_reference_strain_longitudinal(isotropic_reference_C):
+    """
+    Verify analytical longitudinal Fourier strain for k = (1,0,0)
+    """
+    tau_hat = np.zeros((3, 3), dtype=np.complex128)
+    tau_hat[0, 0] = 100e6
+    k = np.array([1.0, 0.0, 0.0], dtype=np.float64)
+
+    strain_hat = reference_strain_mode(isotropic_reference_C, tau_hat, k)
+
+    expected = np.zeros((3, 3), dtype=np.complex128)
+    expected[0, 0] = -100e6 / isotropic_reference_C[0, 0, 0, 0]
+
+    assert strain_hat.shape == (3, 3)
+    np.testing.assert_allclose(strain_hat, expected, rtol=1e-12, atol=1e-16)
+
+
+def test_reference_strain_symmetry(isotropic_reference_C):
+    """
+    Verify strain_hat is symmetric for a non axis aligned k and complex tau_hat
+    """
+    tau_base = (
+        np.array(
+            [
+                [120.0 + 30.0j, -45.0 + 15.0j, 20.0 - 10.0j],
+                [-45.0 + 15.0j, 80.0 - 25.0j, 35.0 + 40.0j],
+                [20.0 - 10.0j, 35.0 + 40.0j, -60.0 + 50.0j],
+            ],
+            dtype=np.complex128,
+        )
+        * 1e6
+    )
+    tau_hat = 0.5 * (tau_base + tau_base.T)
+    k = np.array([2.0, -3.5, 1.5], dtype=np.float64)
+    strain_hat = reference_strain_mode(isotropic_reference_C, tau_hat, k)
+    np.testing.assert_allclose(strain_hat, strain_hat.T, rtol=1e-14, atol=1e-18)
+
+
+def test_reference_strain_wavevector_scaling(isotropic_reference_C):
+    """Verify scaling wavevector magnitude does not change Fourier strain."""
+    tau_base = (
+        np.array(
+            [
+                [90.0 - 20.0j, 15.0 + 10.0j, -30.0 + 5.0j],
+                [15.0 + 10.0j, -50.0 + 40.0j, 25.0 - 15.0j],
+                [-30.0 + 5.0j, 25.0 - 15.0j, 110.0 + 10.0j],
+            ],
+            dtype=np.complex128,
+        )
+        * 1e6
+    )
+    tau_hat = 0.5 * (tau_base + tau_base.T)
+    k = np.array([1.5, 2.5, -3.0], dtype=np.float64)
+
+    strain_k = reference_strain_mode(isotropic_reference_C, tau_hat, k)
+    strain_scaled_pos = reference_strain_mode(isotropic_reference_C, tau_hat, 7.25 * k)
+    strain_scaled_neg = reference_strain_mode(isotropic_reference_C, tau_hat, -0.4 * k)
+
+    np.testing.assert_allclose(strain_scaled_pos, strain_k, rtol=1e-13, atol=1e-18)
+    np.testing.assert_allclose(strain_scaled_neg, strain_k, rtol=1e-13, atol=1e-18)
+
+
+def test_reference_strain_equilibrium(isotropic_reference_C):
+    """Verify reconstructed stress satisfies Fourier equilibrium sigma_hat @ n = 0."""
+    tau_base = (
+        np.array(
+            [
+                [150.0 + 25.0j, -30.0 + 60.0j, 40.0 - 20.0j],
+                [-30.0 + 60.0j, 75.0 - 45.0j, -15.0 + 30.0j],
+                [40.0 - 20.0j, -15.0 + 30.0j, -95.0 + 15.0j],
+            ],
+            dtype=np.complex128,
+        )
+        * 1e6
+    )
+    tau_hat = 0.5 * (tau_base + tau_base.T)
+    k = np.array([-1.2, 3.4, 2.1], dtype=np.float64)
+    n = k / np.linalg.norm(k)
+
+    strain_hat = reference_strain_mode(isotropic_reference_C, tau_hat, k)
+
+    sigma_hat = np.einsum("ijkl,kl->ij", isotropic_reference_C, strain_hat) + tau_hat
+    residual = sigma_hat @ n
+
+    np.testing.assert_allclose(residual, np.zeros(3), rtol=0, atol=1e-4)
+
+
+def test_reference_strain_zero_wavevector(isotropic_reference_C):
+    """Verify zero wavevector raises ValueError."""
+    tau_hat = np.eye(3, dtype=np.complex128) * 100e6
+    k_zero = np.zeros(3, dtype=np.float64)
+
+    with pytest.raises(ValueError):
+        reference_strain_mode(isotropic_reference_C, tau_hat, k_zero)

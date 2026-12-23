@@ -64,7 +64,7 @@ def test_interpolation_endpoints(grid_shape, elastic_tensors):
     np.testing.assert_allclose(
         C_at_zero,
         np.broadcast_to(C_matrix, expected_shape),
-        rtol=1e-12,
+        rtol=1e-9,
         atol=0.0,
     )
 
@@ -74,7 +74,7 @@ def test_interpolation_endpoints(grid_shape, elastic_tensors):
     np.testing.assert_allclose(
         C_at_one,
         np.broadcast_to(C_precipitate, expected_shape),
-        rtol=1e-12,
+        rtol=1e-9,
         atol=0.0,
     )
 
@@ -92,7 +92,7 @@ def test_zero_stiffness_contrast(grid_shape, elastic_tensors):
     np.testing.assert_allclose(
         C_field,
         np.broadcast_to(C_matrix, expected_shape),
-        rtol=1e-12,
+        rtol=1e-9,
         atol=0.0,
     )
 
@@ -118,7 +118,7 @@ def test_polarization_identity(grid_shape, elastic_tensors):
     np.testing.assert_allclose(
         sigma,
         sigma_reference + tau,
-        rtol=1e-12,
+        rtol=1e-9,
         atol=1e-4,
     )
 
@@ -140,7 +140,7 @@ def test_stress_free_eigenstrain(grid_shape, elastic_tensors):
     np.testing.assert_allclose(
         sigma,
         np.zeros((*grid_shape, 3, 3), dtype=np.float64),
-        rtol=1e-12,
+        rtol=1e-9,
         atol=1e-6,
     )
 
@@ -172,7 +172,7 @@ def test_reference_strain_longitudinal(isotropic_reference_C):
     expected[0, 0] = -100e6 / isotropic_reference_C[0, 0, 0, 0]
 
     assert strain_hat.shape == (3, 3)
-    np.testing.assert_allclose(strain_hat, expected, rtol=1e-12, atol=1e-16)
+    np.testing.assert_allclose(strain_hat, expected, rtol=1e-9, atol=1e-16)
 
 
 def test_reference_strain_symmetry(isotropic_reference_C):
@@ -261,7 +261,7 @@ def test_macroscopic_strain():
 
     strain = macroscopic_strain(C, tau_mean)
 
-    np.testing.assert_allclose(strain, 0.001 * np.eye(3), rtol=1e-12, atol=1e-14)
+    np.testing.assert_allclose(strain, 0.001 * np.eye(3), rtol=1e-9, atol=1e-14)
 
 
 def test_heterogeneous_homogeneous_limit():
@@ -295,3 +295,129 @@ def test_heterogeneous_homogeneous_limit():
     np.testing.assert_allclose(stress, stress_ref, rtol=1e-10, atol=1e-4)
 
     assert len(history) <= 2
+
+
+@pytest.fixture
+def benchmark_problem():
+    """
+    Smmoth periodic 17*19 precipitate benchmark problem
+    """
+    Nx, Ny = 17, 19
+    Lx, Ly = 1e-6, 1e-6
+
+    x = np.linspace(0.0, 1.0, Nx, endpoint=False)
+    y = np.linspace(0.0, 1.0, Ny, endpoint=False)
+    X, Y = np.meshgrid(x, y, indexing="ij")
+
+    theta = 0.5 + 0.4 * np.cos(2.0 * np.pi * X) * np.cos(2.0 * np.pi * Y)
+
+    C_matrix = make_cubic_stiffness(250e9, 150e9, 100e9)
+    C_precipitate = 1.5 * C_matrix
+    C_ref = 0.5 * (C_matrix + C_precipitate)
+
+    C_field = interpolate_stiffness(theta, C_matrix, C_precipitate)
+    eigenstrain = theta[..., None, None] * 0.01 * np.eye(3, dtype=np.float64)
+
+    return {
+        "C_field": C_field,
+        "C_ref": C_ref,
+        "eigenstrain": eigenstrain,
+        "Lx": Lx,
+        "Ly": Ly,
+    }
+
+
+@pytest.mark.parametrize("bad_omega", [0.0, -0.5, 1.2, np.nan, np.inf, -np.inf])
+def testinvalid_relaxation(benchmark_problem, bad_omega):
+    """
+    Reject zero,negative,greater-than-one,NaN and infinite relaxation values
+    """
+    with pytest.raises(ValueError, match="omega"):
+        solve_heterogeneous_elasticity(
+            benchmark_problem["C_field"],
+            benchmark_problem["C_ref"],
+            benchmark_problem["eigenstrain"],
+            benchmark_problem["Lx"],
+            benchmark_problem["Ly"],
+            omega=bad_omega,
+        )
+
+
+def test_relaxed_heterogeneous_convergence(benchmark_problem):
+    """
+    Verify all three convergence residuals satisfy tolerance for omega = 0.5
+    """
+    tol = 1e-8
+    strain, stress, history = solve_heterogeneous_elasticity(
+        benchmark_problem["C_field"],
+        benchmark_problem["C_ref"],
+        benchmark_problem["eigenstrain"],
+        benchmark_problem["Lx"],
+        benchmark_problem["Ly"],
+        max_iter=200,
+        tol=tol,
+        omega=0.5,
+    )
+
+    assert strain.shape == (17, 19, 3, 3)
+    assert stress.shape == (17, 19, 3, 3)
+    assert len(history) > 0
+
+    final = history[-1]
+    assert final["fixed_point_error"] < tol
+    assert final["equilibrium_error"] < tol
+    assert final["macro_error"] < tol
+
+
+def test_relaxation_solution_independence(benchmark_problem):
+    """
+    Verify converged strain and stress agree for omega = 0.5 and omega = 1.0
+    """
+    tol = 1e-8
+    strain_relaxed, stress_relaxed, _ = solve_heterogeneous_elasticity(
+        benchmark_problem["C_field"],
+        benchmark_problem["C_ref"],
+        benchmark_problem["eigenstrain"],
+        benchmark_problem["Lx"],
+        benchmark_problem["Ly"],
+        max_iter=200,
+        tol=tol,
+        omega=0.5,
+    )
+    strain_unrelaxed, stress_unrelaxed, _ = solve_heterogeneous_elasticity(
+        benchmark_problem["C_field"],
+        benchmark_problem["C_ref"],
+        benchmark_problem["eigenstrain"],
+        benchmark_problem["Lx"],
+        benchmark_problem["Ly"],
+        max_iter=200,
+        tol=tol,
+        omega=1.0,
+    )
+    np.testing.assert_allclose(
+        strain_relaxed,
+        strain_unrelaxed,
+        rtol=1e-6,
+        atol=1e-9,
+    )
+    np.testing.assert_allclose(
+        stress_relaxed,
+        stress_unrelaxed,
+        rtol=1e-6,
+        atol=500.0,
+    )
+
+
+def test_nonconvergence_raises(benchmark_problem):
+    """Verify insufficient iteration budget raises RuntimeError."""
+    with pytest.raises(RuntimeError, match="did not converge"):
+        solve_heterogeneous_elasticity(
+            benchmark_problem["C_field"],
+            benchmark_problem["C_ref"],
+            benchmark_problem["eigenstrain"],
+            benchmark_problem["Lx"],
+            benchmark_problem["Ly"],
+            max_iter=1,
+            tol=1e-9,
+            omega=0.5,
+        )

@@ -330,3 +330,85 @@ def solve_heterogeneous_elasticity(
             return strain, stress, history
 
     raise RuntimeError("Heterogeneous elasticity did not converge.")
+
+
+def solve_heterogeneous_elasticity(
+    C_field, C_ref, eigenstrain, Lx, Ly, max_iter=100, tol=1e-8, omega=1.0
+):
+    """
+    Solve periodic heterogeneous linear elasticity
+    under zero macroscopic stress.
+
+    Returns
+    -------
+    strain : ndarray
+        Converged total strain field.
+    stress : ndarray
+        Converged physical stress field (Pa).
+    history : list of dict
+        Iteration convergence diagnostics.
+
+    Raises
+    ------
+    RuntimeError
+        If the iteration fails to converge.
+    ValueError
+        If relaxation parameter omega is not finite or between 0 and 1
+    """
+    if not np.isfinite(omega) or not 0.0 < omega <= 1.0:
+        raise ValueError("omega must be finite and in (0, 1].")
+    strain = np.broadcast_to(
+        np.mean(eigenstrain, axis=(0, 1)), eigenstrain.shape
+    ).copy()
+
+    history = []
+
+    C_scale = np.max(np.abs(C_field))
+
+    strain_scale = max(np.max(np.abs(eigenstrain)), 1e-15)
+
+    stress_scale = C_scale * strain_scale
+
+    for iteration in range(max_iter):
+
+        tau = polarization_stress(C_field, C_ref, strain, eigenstrain)
+
+        mean_strain = macroscopic_strain(C_ref, np.mean(tau, axis=(0, 1)))
+
+        periodic_strain = periodic_strain_from_polarization(C_ref, tau, Lx, Ly)
+
+        strain_trial = mean_strain + periodic_strain
+
+        strain_new = (1.0 - omega) * strain + omega * strain_trial
+
+        stress = heterogeneous_stress(C_field, strain_new, eigenstrain)
+
+        strain_error = np.linalg.norm(strain_new - strain) / max(
+            np.linalg.norm(strain_new), 1e-15
+        )
+
+        fixed_point_error = np.linalg.norm(strain_trial - strain) / max(
+            np.linalg.norm(strain_trial), 1e-15
+        )
+
+        equilibrium_error = mechanical_equilibrium_residual(stress, Lx, Ly)
+
+        macro_error = np.linalg.norm(np.mean(stress, axis=(0, 1))) / stress_scale
+
+        history.append(
+            {
+                "iteration": iteration + 1,
+                "strain_error": strain_error,
+                "equilibrium_error": equilibrium_error,
+                "macro_error": macro_error,
+                "fixed_point_error": fixed_point_error,
+                "omega": omega,
+            }
+        )
+
+        strain = strain_new
+
+        if max(fixed_point_error, equilibrium_error, macro_error) < tol:
+            return strain, stress, history
+
+    raise RuntimeError("Heterogeneous elasticity did not converge.")

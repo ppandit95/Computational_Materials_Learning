@@ -1,11 +1,11 @@
 cmake_minimum_required(VERSION 3.16)
-
 project(computational_materials_learning LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
 enable_testing()
+find_package(MPI REQUIRED COMPONENTS CXX)
 
 add_executable(hello cpp_foundations/hello.cpp)
 add_executable(diffusivity cpp_foundations/diffusivity.cpp)
@@ -794,3 +794,56 @@ target_link_libraries(coupled_equivalence PRIVATE coupled_phasefield)
 target_compile_options(coupled_equivalence PRIVATE -Wall -Wextra -Wpedantic -Wconversion -fsanitize=address,undefined -fno-omit-frame-pointer)
 
 target_link_options(coupled_equivalence PRIVATE -fsanitize=address,undefined)
+
+# ============================================================================
+# Week 20 - Day 134 : MPI Fundamentals
+# ============================================================================
+
+add_executable(
+    day134_hello_mpi
+    mpi/week20/day134/hello_mpi.cpp)
+
+target_link_libraries(
+    day134_hello_mpi
+    PRIVATE MPI::MPI_CXX
+)
+
+add_executable(
+    day134_local_work
+    mpi/week20/day134/local_work.cpp
+)
+
+target_link_libraries(
+    day134_local_work
+    PRIVATE MPI::MPI_CXX
+)
+add_executable(
+    test_day134_rank_info
+    mpi/week20/day134/test_rank_info.cpp
+)
+
+target_link_libraries(
+    test_day134_rank_info
+    PRIVATE doctest::doctest
+)
+add_test(
+    NAME Day134_RankDistribution
+    COMMAND test_day134_rank_info
+)
+
+add_test(
+    NAME Day134_MPI_LocalWork
+    COMMAND
+        ${MPIEXEC_EXECUTABLE}
+        ${MPIEXEC_NUMPROC_FLAG} 2
+        ${MPIEXEC_PREFLAGS}
+        $<TARGET_FILE:day134_local_work>
+        ${MPIEXEC_POSTFLAGS}
+)
+
+set_tests_properties(
+    Day134_MPI_LocalWork
+    PROPERTIES
+    TIMEOUT 30
+    PROCESSORS 2
+)

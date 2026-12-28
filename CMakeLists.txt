@@ -847,3 +847,61 @@ set_tests_properties(
     TIMEOUT 30
     PROCESSORS 2
 )
+
+# =========================================================================
+# Week 20 - Day 135 : MPI Point to Point Communication
+# =========================================================================
+add_executable(
+    day135_point_to_point
+    mpi/week20/day135/point_to_point.cpp
+    )
+
+target_link_libraries(
+    day135_point_to_point
+    PRIVATE MPI::MPI_CXX
+)
+
+add_executable(
+    day135_boundary_exchange
+    mpi/week20/day135/boundary_exchange.cpp
+)
+
+target_link_libraries(
+    day135_boundary_exchange
+    PRIVATE MPI::MPI_CXX
+)
+
+add_executable(
+    test_day135_neighbours
+    mpi/week20/day135/test_neighbours.cpp
+)
+
+target_link_libraries(
+    test_day135_neighbours
+    PRIVATE doctest::doctest
+)
+
+add_test(
+    NAME Day135_Neighbours
+    COMMAND test_day135_neighbours
+)
+
+foreach(np IN ITEMS 1 2 4)
+
+    add_test(
+        NAME Day135_Exchange_${np}Ranks
+        COMMAND
+            ${MPIEXEC_NUMPROC_FLAG} ${np}
+            ${MPIEXEC_PREFLAGS}
+            $<TARGET_FILE:day135_boundary_exchange>
+            ${MPIEXEC_POSTFLAGS}
+    )
+
+    set_tests_properties(
+        Day135_Exchange_${np}Ranks
+        PROPERTIES
+        TIMEOUT 30
+        PROCESSORS ${np}
+    )
+
+endforeach()

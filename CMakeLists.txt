@@ -905,3 +905,56 @@ foreach(np IN ITEMS 1 2 4)
     )
 
 endforeach()
+
+# =====================================================================
+# Week 20 - Day 136 : MPI Collective Communication
+# =====================================================================
+
+add_executable(
+    day136_collective_energy
+    mpi/week20/day136/collective_energy.cpp)
+
+target_link_libraries(
+    day136_collective_energy
+    PRIVATE MPI::MPI_CXX
+)
+
+add_executable(
+    test_day136_free_energy
+    mpi/week20/day136/test_free_energy.cpp
+)
+
+target_link_libraries(
+    test_day136_free_energy
+    PRIVATE MPI::MPI_CXX
+)
+
+target_link_libraries(
+    test_day136_free_energy
+    PRIVATE doctest::doctest
+)
+
+add_test(
+    NAME Day136_FreeEnergy
+    COMMAND test_day136_free_energy
+)
+
+foreach(np IN ITEMS 1 2 3 4)
+
+    add_test(
+        NAME Day136_Collective_${np}Ranks
+        COMMAND
+            ${MPIEXEC_EXECUTABLE}
+            ${MPIEXEC_NUMPROC_FLAG} ${np}
+            ${MPIEXEC_PREFLAGS}
+            $<TARGET_FILE:day136_collective_energy>
+            ${MPIEXEC_POSTFLAGS}
+    )
+
+    set_tests_properties(
+        Day136_Collective_${np}Ranks
+        PROPERTIES
+        TIMEOUT 30
+        PROCESSORS ${np}
+    )
+endforeach()

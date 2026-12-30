@@ -958,3 +958,53 @@ foreach(np IN ITEMS 1 2 3 4)
         PROCESSORS ${np}
     )
 endforeach()
+
+# ==========================================================================
+# Week 20 - Day 137 : MPI Domain Decomposition
+# ==========================================================================
+
+add_executable(
+    day137_distributed_field
+    mpi/week20/day137/distributed_field.cpp
+)
+
+target_link_libraries(
+    day137_distributed_field
+    PRIVATE MPI::MPI_CXX
+)
+
+add_executable(
+    test_day137_decomposition
+    mpi/week20/day137/test_decomposition.cpp
+)
+
+add_test(
+    NAME Day137_Decompostion
+    COMMAND test_day137_decomposition
+)
+
+target_link_libraries(
+    test_day137_decomposition
+    PRIVATE doctest::doctest
+)
+
+foreach(np IN ITEMS 1 2 3 4)
+    foreach(n IN ITEMS 3 17)
+        add_test(
+            NAME Day137_N${n}_P${np}
+            COMMAND
+                ${MPIEXEC_EXECUTABLE}
+                ${MPIEXEC_NUMPROC_FLAG} ${np}
+                ${MPIEXEC_PREFLAGS}
+                $<TARGET_FILE:day137_distributed_field>
+                ${MPIEXEC_POSTFLAGS}
+                ${n}
+        )
+        set_tests_properties(
+            Day137_N${n}_P${np}
+            PROPERTIES
+            TIMEOUT 30
+            PROCESSORS ${np}
+        )
+    endforeach()
+endforeach()

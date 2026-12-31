@@ -1008,3 +1008,53 @@ foreach(np IN ITEMS 1 2 3 4)
         )
     endforeach()
 endforeach()
+
+# =========================================================
+# Week 20 - Day 138: Nonblocking MPI diffusion
+# =========================================================
+
+add_executable(
+    day138_nonblocking_diffusion
+    mpi/week20/day138/nonblocking_diffusion.cpp
+)
+
+target_link_libraries(
+    day138_nonblocking_diffusion
+    PRIVATE MPI::MPI_CXX
+)
+
+add_executable(
+    test_day138_diffusion
+    mpi/week20/day138/test_diffusion.cpp
+)
+
+target_link_libraries(
+    test_day138_diffusion
+    PRIVATE doctest::doctest
+)
+
+add_test(
+    NAME Day138_DiffusionKernel
+    COMMAND test_day138_diffusion
+)
+
+foreach(np IN ITEMS 1 2 3 4)
+
+    add_test(
+        NAME Day138_MPI_${np}Ranks
+        COMMAND
+            ${MPIEXEC_EXECUTABLE}
+            ${MPIEXEC_NUMPROC_FLAG} ${np}
+            ${MPIEXEC_PREFLAGS}
+            $<TARGET_FILE:day138_nonblocking_diffusion>
+            ${MPIEXEC_POSTFLAGS}
+    )
+
+    set_tests_properties(
+        Day138_MPI_${np}Ranks
+        PROPERTIES
+        TIMEOUT 30
+        PROCESSORS ${np}
+    )
+
+endforeach()

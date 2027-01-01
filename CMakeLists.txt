@@ -1058,3 +1058,47 @@ foreach(np IN ITEMS 1 2 3 4)
     )
 
 endforeach()
+# =========================================================
+# Week 20 - Day 139: MPI performance benchmarking
+# =========================================================
+
+add_executable(
+    day139_benchmark
+    mpi/week20/day139/benchmark.cpp
+)
+
+target_link_libraries(
+    day139_benchmark
+    PRIVATE MPI::MPI_CXX
+)
+
+add_executable(
+    test_day139_halo
+    mpi/week20/day139/test_halo_exchange.cpp
+)
+
+target_link_libraries(
+    test_day139_halo
+    PRIVATE MPI::MPI_CXX doctest::doctest
+)
+
+foreach(np IN ITEMS 1 2 3 4)
+
+    add_test(
+        NAME Day139_Halo_${np}Ranks
+        COMMAND
+            ${MPIEXEC_EXECUTABLE}
+            ${MPIEXEC_NUMPROC_FLAG} ${np}
+            ${MPIEXEC_PREFLAGS}
+            $<TARGET_FILE:test_day139_halo>
+            ${MPIEXEC_POSTFLAGS}
+    )
+
+    set_tests_properties(
+        Day139_Halo_${np}Ranks
+        PROPERTIES
+        TIMEOUT 30
+        PROCESSORS ${np}
+    )
+
+endforeach()

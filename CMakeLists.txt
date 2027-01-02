@@ -891,6 +891,7 @@ foreach(np IN ITEMS 1 2 4)
     add_test(
         NAME Day135_Exchange_${np}Ranks
         COMMAND
+            ${MPIEXEC_EXECUTABLE}
             ${MPIEXEC_NUMPROC_FLAG} ${np}
             ${MPIEXEC_PREFLAGS}
             $<TARGET_FILE:day135_boundary_exchange>
